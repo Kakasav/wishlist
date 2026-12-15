@@ -1,0 +1,18 @@
+# Aturan analisis kode (flutter analyze).
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+  errors:
+    # Sejak Flutter 3.47, `package:flutter/material.dart` ditandai deprecated
+    # (diganti package:material_ui). Proyek ini tetap memakai flutter/material.dart
+    # agar sesuai materi kuliah dan tetap kompatibel dengan Flutter versi lama.
+    deprecated_member_use: ignore
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    prefer_const_constructors: true
+    avoid_print: true
