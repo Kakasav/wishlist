@@ -11,7 +11,8 @@ import '../services/storage_service.dart';
 /// Mengatur login/registrasi, sesi otomatis (SharedPreferences),
 /// preferensi tema Dark/Light, privasi saldo, alamat server, dan logout.
 class AuthController extends GetxController {
-  AuthController({AuthService? service, StorageService? storage, ApiClient? client})
+  AuthController(
+      {AuthService? service, StorageService? storage, ApiClient? client})
       : _service = service ?? AuthService(),
         _storage = storage ?? Get.find<StorageService>(),
         _client = client ?? Get.find<ApiClient>();
@@ -65,10 +66,12 @@ class AuthController extends GetxController {
     if (isLoading.value) return;
     isLoading(true);
     try {
-      final result = await _service.register(name.trim(), email.trim(), password);
+      final result =
+          await _service.register(name.trim(), email.trim(), password);
       await _simpanSesi(result.data.user, result.data.token);
       Get.offAllNamed(AppRoutes.home);
-      Get.snackbar('Selamat datang', 'Akun berhasil dibuat.', snackPosition: SnackPosition.BOTTOM);
+      Get.snackbar('Selamat datang', 'Akun berhasil dibuat.',
+          snackPosition: SnackPosition.BOTTOM);
     } on ApiException catch (e) {
       _snackbarError('Registrasi gagal', e.message);
     } finally {
@@ -97,7 +100,8 @@ class AuthController extends GetxController {
       user.value = null;
       Get.offAllNamed(AppRoutes.login);
       if (pesan != null) {
-        Get.snackbar('Sesi berakhir', pesan, snackPosition: SnackPosition.BOTTOM);
+        Get.snackbar('Sesi berakhir', pesan,
+            snackPosition: SnackPosition.BOTTOM);
       }
     } finally {
       _sedangLogout = false;
