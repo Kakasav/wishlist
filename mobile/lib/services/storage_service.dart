@@ -15,6 +15,11 @@ class StorageService extends GetxService {
   static const _kHideBalance = 'hide_balance';
   static const _kBaseUrl = 'api_base_url';
 
+  /// Kunci yang juga dibaca BackgroundService (WorkManager berjalan di isolate terpisah
+  /// tanpa GetX, sehingga membaca SharedPreferences secara langsung).
+  static const keyToken = _kToken;
+  static const keyBaseUrl = _kBaseUrl;
+
   late final SharedPreferences _prefs;
 
   Future<StorageService> init() async {

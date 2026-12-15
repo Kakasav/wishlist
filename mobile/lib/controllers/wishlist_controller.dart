@@ -6,6 +6,7 @@ import '../models/savings_model.dart';
 import '../models/wishlist_model.dart';
 import '../services/api_client.dart';
 import '../services/api_exception.dart';
+import '../services/notification_service.dart';
 import '../services/wishlist_service.dart';
 
 /// Filter status pada halaman Daftar Wishlist.
@@ -155,19 +156,39 @@ class WishlistController extends GetxController {
     String tipe = SavingsModel.tipeSetor,
     String? catatan,
     String sumberInput = WishlistModel.sumberManual,
+    DateTime? tanggal,
   }) async {
     return _submit(() async {
+      final statusLama = wishlists.firstWhereOrNull((w) => w.id == wishlistId)?.status;
       final result = await _service.addSaving(
         wishlistId,
         tipe: tipe,
         nominal: nominal,
         catatan: catatan,
         sumberInput: sumberInput,
+        tanggal: tanggal,
       );
-      _gantiItem(result.data.wishlist);
+      final wishlist = result.data.wishlist;
+      _gantiItem(wishlist);
       _sukses(result.message);
-      return result.data.wishlist;
+      if (tipe == SavingsModel.tipeSetor) {
+        // Notifikasi lokal instan (Orang 2): setoran tercatat / target 100% tercapai.
+        _notifikasiSetoran(
+          wishlist,
+          nominal,
+          baruTercapai: wishlist.isTercapai &&
+              (statusLama != null ? statusLama != WishlistModel.statusTercapai : result.message.contains('tercapai')),
+        );
+      }
+      return wishlist;
     });
+  }
+
+  void _notifikasiSetoran(WishlistModel wishlist, int nominal, {required bool baruTercapai}) {
+    if (!Get.isRegistered<NotificationService>()) return;
+    Get.find<NotificationService>()
+        .notifikasiSetoran(wishlist: wishlist, nominal: nominal, baruTercapai: baruTercapai)
+        .catchError((Object _) {}); // notifikasi gagal tidak boleh membatalkan setoran
   }
 
   Future<WishlistModel?> cancelSaving(int wishlistId, int savingId) async {
@@ -208,6 +229,7 @@ class WishlistController extends GetxController {
     required int wishlistId,
     required int nominal,
     String? catatan,
+    DateTime? tanggal,
   }) {
     return addSaving(
       wishlistId: wishlistId,
@@ -215,6 +237,7 @@ class WishlistController extends GetxController {
       tipe: SavingsModel.tipeSetor,
       catatan: catatan ?? 'Dari scan struk transfer',
       sumberInput: WishlistModel.sumberMlScan,
+      tanggal: tanggal,
     );
   }
 

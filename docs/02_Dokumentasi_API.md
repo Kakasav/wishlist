@@ -8,7 +8,7 @@ Backend: **CodeIgniter 4** · Format data: **JSON** · Autentikasi: **Bearer tok
 | Emulator Android | `http://10.0.2.2:8080/api` |
 | HP fisik (satu Wi-Fi) | `http://<IP-laptop>:8080/api` (jalankan `php spark serve --host 0.0.0.0`) |
 
-Koleksi Postman siap impor: [`docs/postman/Tabungan_Wishlist.postman_collection.json`](postman/Tabungan_Wishlist.postman_collection.json) (22 request + test otomatis; token tersimpan otomatis setelah request **Login**).
+Koleksi Postman siap impor: [`docs/postman/Tabungan_Wishlist.postman_collection.json`](postman/Tabungan_Wishlist.postman_collection.json) (24 request + test otomatis; token tersimpan otomatis setelah request **Login**).
 
 ---
 
@@ -56,7 +56,7 @@ Gagal:
 | 400 | Bad Request | Validasi gagal, JSON rusak, body kosong |
 | 401 | Unauthorized | Token tidak ada / salah / sudah logout; email/password salah |
 | 404 | Not Found | Data tidak ditemukan atau milik user lain |
-| 422 | Unprocessable | Aturan bisnis dilanggar (tarik dana melebihi saldo) |
+| 422 | Unprocessable | Aturan bisnis dilanggar (tarik melebihi saldo, setor melebihi sisa target / ke wishlist yang sudah tercapai) |
 | 500 | Server Error | Kesalahan server / database |
 
 ### 1.4 Objek `Wishlist`
@@ -348,10 +348,9 @@ Respons **404**:
 | `harga_target` | int | **wajib**, bilangan bulat > 0, maks. 999.999.999.999 |
 | `tanggal_target` | string | **wajib**, format `YYYY-MM-DD`, tidak boleh sebelum hari ini |
 | `catatan` | string | opsional, maks. 1000 |
-| `foto` | string | opsional, URL/path gambar (untuk unggah file gunakan endpoint 5.6) |
 | `sumber_input` | string | opsional: `manual` (default) atau `ml_scan` |
 
-Server otomatis mengisi `dana_terkumpul = 0`, `status`, `rekomendasi_harian`, `rekomendasi_bulanan`.
+Server otomatis mengisi `dana_terkumpul = 0`, `foto = null`, `status`, `rekomendasi_harian`, `rekomendasi_bulanan`. Field `foto` **tidak** bisa diisi lewat JSON (diabaikan bila dikirim); unggah foto memakai endpoint 5.6.
 
 Request (hasil scan label harga ML Kit):
 
@@ -406,7 +405,7 @@ Respons **400** (body JSON rusak):
 
 ### 5.4 `PUT /wishlists/{id}`
 
-Field sama dengan 5.3, **semuanya opsional** (kirim hanya yang diubah), minimal satu field. Tanggal target lama yang sudah lewat boleh dikirim ulang tanpa perubahan; tanggal baru tidak boleh sebelum hari ini. Status & rekomendasi dihitung ulang otomatis.
+Field sama dengan 5.3, **semuanya opsional** (kirim hanya yang diubah), minimal satu field. Untuk menghapus foto kirim `"foto": null` (file lama ikut dihapus); mengirim path foto lain ditolak **400**. Tanggal target lama yang sudah lewat boleh dikirim ulang tanpa perubahan; tanggal baru tidak boleh sebelum hari ini. Status & rekomendasi dihitung ulang otomatis.
 
 Request:
 
@@ -419,7 +418,7 @@ Respons **200**: objek Wishlist terbaru, `message: "Wishlist berhasil diubah"`.
 Respons **400** (tanpa field):
 
 ```json
-{ "success": false, "message": "Tidak ada data yang diubah. Kirim minimal satu field: nama_barang, kategori, harga_target, tanggal_target, foto, catatan, sumber_input." }
+{ "success": false, "message": "Tidak ada data yang diubah. Kirim minimal satu field: nama_barang, kategori, harga_target, tanggal_target, catatan, sumber_input, atau foto: null." }
 ```
 
 ### 5.5 `DELETE /wishlists/{id}`
@@ -463,12 +462,12 @@ Respons **200**: array objek Saving (terbaru dahulu).
 | Parameter (body) | Tipe | Aturan |
 |---|---|---|
 | `tipe` | string | opsional: `setor` (default) atau `tarik` |
-| `nominal` | int | **wajib**, bilangan bulat > 0 |
+| `nominal` | int | **wajib**, bilangan bulat > 0; untuk `setor` tidak boleh melebihi sisa target, untuk `tarik` tidak boleh melebihi dana terkumpul |
 | `catatan` | string | opsional, maks. 255 |
 | `sumber_input` | string | opsional: `manual` (default) atau `ml_scan` (hasil scan struk transfer) |
-| `tanggal` | string | opsional, `YYYY-MM-DD` atau `YYYY-MM-DD HH:MM:SS` (default: sekarang) |
+| `tanggal` | string | opsional, `YYYY-MM-DD` atau `YYYY-MM-DD HH:MM:SS` (default: sekarang), tidak boleh di masa depan (toleransi 1 hari untuk selisih zona waktu) |
 
-Efek: `dana_terkumpul` diperbarui dalam satu transaksi database; `status` menjadi `tercapai` saat dana ≥ harga target (kembali `berjalan` bila dana ditarik).
+Efek: `dana_terkumpul` diperbarui dengan satu `UPDATE` atomik bersyarat di dalam transaksi database (dua setoran bersamaan tidak saling menimpa dan tidak bisa melewati batas); `status` menjadi `tercapai` saat dana ≥ harga target (kembali `berjalan` bila dana ditarik).
 
 Request (setoran hasil scan struk ML Kit):
 
@@ -519,6 +518,26 @@ Respons **422** (tarik melebihi saldo):
 }
 ```
 
+Respons **422** (setor melebihi sisa target):
+
+```json
+{
+  "success": false,
+  "message": "Setoran melebihi sisa target.",
+  "errors": { "nominal": "Nominal setoran melebihi sisa target (Rp 1.500.000)." }
+}
+```
+
+Respons **422** (wishlist sudah tercapai):
+
+```json
+{
+  "success": false,
+  "message": "Target wishlist sudah tercapai.",
+  "errors": { "nominal": "Wishlist ini sudah tercapai, tidak perlu setoran lagi." }
+}
+```
+
 ### 6.3 `DELETE /wishlists/{id}/savings/{savingId}`
 
 Membatalkan satu transaksi dan mengembalikan efeknya pada saldo.
@@ -543,7 +562,7 @@ Respons **422**: `{ "success": false, "message": "Setoran ini tidak bisa dibatal
 
 | Cara | Perintah / File | Hasil terakhir |
 |---|---|---|
-| Postman / Newman | `npx newman run docs/postman/Tabungan_Wishlist.postman_collection.json` | 22 request, 44 asersi, 0 gagal |
-| Skrip uji otomatis | `bash backend/tests/api_smoke_test.sh` | 31 skenario lulus (MySQL/MariaDB & SQLite) |
+| Postman / Newman | `npx newman run docs/postman/Tabungan_Wishlist.postman_collection.json` | 24 request, 48 asersi, 0 gagal |
+| Skrip uji otomatis | `bash backend/tests/api_smoke_test.sh` | 39 skenario lulus (MySQL/MariaDB & SQLite) |
 
-Skenario yang diuji: login benar/salah, akses tanpa token / token palsu, isolasi data antar-user, validasi input, JSON rusak, CRUD lengkap, input `ml_scan`, setoran hingga status otomatis *tercapai*, penarikan melebihi saldo, pembatalan transaksi, hapus berantai (riwayat ikut terhapus), unggah foto valid/tidak valid, dan preflight CORS.
+Skenario yang diuji: login benar/salah, akses tanpa token / token palsu, isolasi data antar-user, validasi input, JSON rusak, CRUD lengkap, input `ml_scan`, setoran hingga status otomatis *tercapai*, penarikan melebihi saldo, setoran melebihi sisa target / ke wishlist tercapai, tanggal setoran di masa depan, penolakan `foto` lewat JSON, pembatalan transaksi, hapus berantai (riwayat ikut terhapus), unggah foto valid/tidak valid, dan preflight CORS.

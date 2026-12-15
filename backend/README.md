@@ -34,7 +34,7 @@ app/
 ├── Models/                            # UserModel, WishlistModel, SavingsModel
 └── Validation/WishlistRules.php       # aturan tanggal_tidak_lampau
 database/tabungan_wishlist.sql         # struktur + data contoh untuk impor manual
-tests/api_smoke_test.sh                # uji otomatis 31 skenario endpoint
+tests/api_smoke_test.sh                # uji otomatis 39 skenario endpoint
 ```
 
 ## Pengujian

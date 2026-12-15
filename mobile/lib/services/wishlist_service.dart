@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:get/get.dart' show Get, Inst;
+import 'package:intl/intl.dart';
 
 import '../models/dashboard_model.dart';
 import '../models/savings_model.dart';
@@ -96,6 +97,7 @@ class WishlistService {
     required int nominal,
     String? catatan,
     String sumberInput = 'manual',
+    DateTime? tanggal,
   }) {
     return _client.request(
       (dio) => dio.post('/wishlists/$wishlistId/savings', data: {
@@ -103,6 +105,8 @@ class WishlistService {
         'nominal': nominal,
         'catatan': catatan?.trim() ?? '',
         'sumber_input': sumberInput,
+        // Tanggal transaksi (mis. hasil scan struk); kosong = waktu server saat ini.
+        if (tanggal != null) 'tanggal': DateFormat('yyyy-MM-dd HH:mm:ss').format(tanggal),
       }),
       _savings,
     );

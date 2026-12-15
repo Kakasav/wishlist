@@ -11,6 +11,9 @@ abstract class AppRoutes {
   // ---- Fitur Orang 2 (Google ML Kit, Catatan Lokal, Pengingat) ----
   /// Argumen: [ScanMode] (label harga / struk transfer).
   static const scan = '/scan';
+
+  /// Argumen: [ScanConfirmArgs] (hasil olahan ML Kit atau input manual).
+  static const scanConfirm = '/scan/confirm';
   static const notes = '/notes';
   static const reminders = '/reminders';
 }

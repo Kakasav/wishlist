@@ -611,6 +611,54 @@
           ]
         },
         {
+          "name": "Ubah Wishlist - foto lewat JSON ditolak (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/wishlists/{{wishlist_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wishlists",
+                "{{wishlist_id}}"
+              ]
+            },
+            "description": "Path foto tidak bisa diisi lewat JSON; gunakan POST /wishlists/{id}/foto. Kirim \"foto\": null untuk menghapus foto.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"foto\": \"uploads/wishlists/file-lain.png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Format respons standar', () => { const j = pm.response.json(); pm.expect(j).to.have.property('success'); pm.expect(j).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Unggah Foto Wishlist",
           "request": {
             "method": "POST",
@@ -874,6 +922,55 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"tipe\": \"tarik\",\n  \"nominal\": 999999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Format respons standar', () => { const j = pm.response.json(); pm.expect(j).to.have.property('success'); pm.expect(j).to.have.property('message'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catat Setoran - melebihi sisa target (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/wishlists/{{wishlist_id}}/savings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "wishlists",
+                "{{wishlist_id}}",
+                "savings"
+              ]
+            },
+            "description": "Setoran ditolak bila nominal melebihi harga target dikurangi dana terkumpul.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipe\": \"setor\",\n  \"nominal\": 999999999\n}",
               "options": {
                 "raw": {
                   "language": "json"

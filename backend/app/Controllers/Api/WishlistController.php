@@ -20,7 +20,12 @@ class WishlistController extends BaseApiController
 {
     protected $modelName = WishlistModel::class;
 
-    private const FIELDS = ['nama_barang', 'kategori', 'harga_target', 'tanggal_target', 'foto', 'catatan', 'sumber_input'];
+    /**
+     * Field yang boleh diisi lewat JSON. `foto` sengaja tidak termasuk: path foto hanya
+     * diisi server lewat POST /wishlists/{id}/foto, agar klien tidak bisa menunjuk file
+     * milik pengguna lain (yang kemudian ikut terhapus saat wishlist dihapus).
+     */
+    private const FIELDS = ['nama_barang', 'kategori', 'harga_target', 'tanggal_target', 'catatan', 'sumber_input'];
 
     private const MAX_HARGA = 999999999999;
 
@@ -83,7 +88,7 @@ class WishlistController extends BaseApiController
         $data['sumber_input']   = ($data['sumber_input'] ?? '') !== '' ? $data['sumber_input'] : 'manual';
         $data['kategori']       = ($data['kategori'] ?? '') !== '' ? $data['kategori'] : null;
         $data['catatan']        = ($data['catatan'] ?? '') !== '' ? $data['catatan'] : null;
-        $data['foto']           = ($data['foto'] ?? '') !== '' ? $data['foto'] : null;
+        $data['foto']           = null;
         $data                   = WishlistModel::lengkapiFieldTurunan($data);
 
         $id = $this->model->insert($data);
@@ -109,8 +114,16 @@ class WishlistController extends BaseApiController
         }
         $data = $this->only($input, self::FIELDS);
 
-        if ($data === []) {
-            return $this->error('Tidak ada data yang diubah. Kirim minimal satu field: ' . implode(', ', self::FIELDS) . '.', 400);
+        // `foto` hanya boleh dikirim kosong (null / "") untuk menghapus foto barang.
+        $hapusFoto = array_key_exists('foto', $input);
+        if ($hapusFoto && $input['foto'] !== null && $input['foto'] !== '') {
+            return $this->validationError([
+                'foto' => 'Foto hanya bisa diubah lewat POST /wishlists/{id}/foto. Kirim null untuk menghapus foto.',
+            ]);
+        }
+
+        if ($data === [] && ! $hapusFoto) {
+            return $this->error('Tidak ada data yang diubah. Kirim minimal satu field: ' . implode(', ', self::FIELDS) . ', atau foto: null.', 400);
         }
 
         // Tanggal target lama yang sudah lewat tetap boleh dikirim ulang tanpa perubahan.
@@ -121,7 +134,7 @@ class WishlistController extends BaseApiController
             return $this->validationError($this->validator->getErrors());
         }
 
-        foreach (['kategori', 'catatan', 'foto'] as $nullable) {
+        foreach (['kategori', 'catatan'] as $nullable) {
             if (array_key_exists($nullable, $data) && $data[$nullable] === '') {
                 $data[$nullable] = null;
             }
@@ -133,9 +146,16 @@ class WishlistController extends BaseApiController
             self::FIELDS,
             ['status', 'rekomendasi_harian', 'rekomendasi_bulanan'],
         )));
+        if ($hapusFoto) {
+            $update['foto'] = null;
+        }
 
         if (! $this->model->update((int) $id, $update)) {
             return $this->error('Gagal mengubah wishlist.', 500, $this->model->errors());
+        }
+
+        if ($hapusFoto) {
+            $this->hapusFileFoto($wishlist['foto']);
         }
 
         return $this->success(WishlistModel::format($this->model->find($id)), 'Wishlist berhasil diubah');
@@ -230,10 +250,6 @@ class WishlistController extends BaseApiController
                 'rules'  => $tanggal,
                 'errors' => ['valid_date' => 'Tanggal target harus berformat YYYY-MM-DD.'],
             ],
-            'foto' => [
-                'label' => 'Foto',
-                'rules' => 'permit_empty|string|max_length[255]',
-            ],
             'catatan' => [
                 'label' => 'Catatan',
                 'rules' => 'permit_empty|string|max_length[1000]',
@@ -247,7 +263,7 @@ class WishlistController extends BaseApiController
 
     private function hapusFileFoto(?string $foto): void
     {
-        if ($foto === null || ! str_starts_with($foto, 'uploads/wishlists/')) {
+        if ($foto === null || ! preg_match('#^uploads/wishlists/[A-Za-z0-9_.-]+$#', $foto) || str_contains($foto, '..')) {
             return;
         }
 

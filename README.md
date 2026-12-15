@@ -20,7 +20,7 @@ Pengguna → Android (Flutter) → Google ML Kit → Pengolahan Hasil → REST A
 | Bagian | Folder | Teknologi |
 |---|---|---|
 | Backend REST API | [`backend/`](backend/) | CodeIgniter 4.7, MySQL/MariaDB (atau SQLite) |
-| Aplikasi Android | [`mobile/`](mobile/) | Flutter, GetX, dio, shared_preferences, intl, image_picker |
+| Aplikasi Android | [`mobile/`](mobile/) | Flutter, GetX, dio, shared_preferences, intl, image_picker, google_mlkit_text_recognition, sqflite, flutter_local_notifications, timezone, workmanager |
 | Dokumentasi | [`docs/`](docs/) | Analisis & desain sistem, dokumentasi API, Postman, diagram, screenshot |
 
 ## Dokumen Luaran
@@ -144,6 +144,16 @@ Get.toNamed(AppRoutes.wishlistForm,
 final tujuan = await c.getActiveWishlists();
 await c.addSavingFromScan(wishlistId: tujuan.first.id, nominal: 250000);
 ```
+
+## Fitur Orang 2 (Google ML Kit, Catatan, Pengingat)
+
+| Fitur | Alur | File utama |
+|---|---|---|
+| Scan label harga → wishlist | Kamera/galeri → ML Kit OCR → Regex (`Rp 2.499.000` → `2499000`, pilih harga promo) → halaman konfirmasi (koreksi nama, harga, kategori, tanggal + estimasi nabung) → `POST /api/wishlists` dengan `sumber_input: ml_scan` | `services/mlkit_service.dart`, `services/text_parser_service.dart`, `views/scan_page.dart`, `views/scan_confirm_page.dart` |
+| Scan bukti transfer → setoran | OCR → nominal & tanggal transaksi → pilih wishlist → validasi (tidak 0, tidak melebihi sisa target) → `POST /api/wishlists/{id}/savings` (`ml_scan`) → notifikasi instan saat target tercapai | sama + `controllers/wishlist_controller.dart` |
+| Error kamera/ML Kit | Izin ditolak, kamera tidak ada, teks kosong (dengan cek foto gelap/buram), nominal tidak ditemukan → tombol **Coba Lagi** / **Input Manual** | `controllers/scan_controller.dart` |
+| Catatan perbandingan harga | CRUD offline (SQLite), dikelompokkan per barang, toko termurah & selisih harga | `databases/db_helper.dart`, `controllers/note_controller.dart`, `views/notes_page.dart` |
+| Pengingat & tools | Pengingat harian/sekali (SQLite + notifikasi terjadwal), Timer tantangan (`Timer.periodic`), simulasi proyeksi multi-wishlist (`Isolate`), cek deadline harian (`WorkManager`), uji notifikasi | `services/notification_service.dart`, `services/background_service.dart`, `views/reminder_tools_page.dart` |
 
 ## Checklist Luaran Wajib Orang 1
 

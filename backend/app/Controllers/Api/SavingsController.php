@@ -66,7 +66,7 @@ class SavingsController extends BaseApiController
             ],
             'tanggal' => [
                 'label'  => 'Tanggal',
-                'rules'  => 'permit_empty|valid_date',
+                'rules'  => 'permit_empty|valid_date|tanggal_tidak_akan_datang',
                 'errors' => ['valid_date' => 'Tanggal harus berformat YYYY-MM-DD atau YYYY-MM-DD HH:MM:SS.'],
             ],
         ];
@@ -78,20 +78,40 @@ class SavingsController extends BaseApiController
         $tipe      = ($data['tipe'] ?? '') !== '' ? $data['tipe'] : SavingsModel::TIPE_SETOR;
         $nominal   = (int) $data['nominal'];
         $terkumpul = (int) $wishlist['dana_terkumpul'];
+        $sisa      = max(0, (int) $wishlist['harga_target'] - $terkumpul);
 
         if ($tipe === SavingsModel::TIPE_TARIK && $nominal > $terkumpul) {
-            return $this->error('Saldo tidak mencukupi.', 422, [
-                'nominal' => 'Nominal penarikan melebihi dana terkumpul (Rp ' . number_format($terkumpul, 0, ',', '.') . ').',
+            return $this->saldoTidakCukup($terkumpul);
+        }
+
+        if ($tipe === SavingsModel::TIPE_SETOR && $wishlist['status'] === WishlistModel::STATUS_TERCAPAI) {
+            return $this->error('Target wishlist sudah tercapai.', 422, [
+                'nominal' => 'Wishlist ini sudah tercapai, tidak perlu setoran lagi.',
             ]);
         }
 
-        $danaBaru = $tipe === SavingsModel::TIPE_SETOR ? $terkumpul + $nominal : $terkumpul - $nominal;
-        $tanggal  = ($data['tanggal'] ?? '') !== ''
+        if ($tipe === SavingsModel::TIPE_SETOR && $nominal > $sisa) {
+            return $this->melebihiSisa($sisa);
+        }
+
+        $tanggal = ($data['tanggal'] ?? '') !== ''
             ? date('Y-m-d H:i:s', strtotime((string) $data['tanggal']))
             : date('Y-m-d H:i:s');
 
         $db = db_connect();
-        $db->transStart();
+        $db->transBegin();
+
+        // Saldo diubah dengan satu UPDATE atomik bersyarat, sehingga dua transaksi
+        // yang masuk bersamaan tidak saling menimpa dan batas saldo/sisa tetap terjaga.
+        $delta = $tipe === SavingsModel::TIPE_SETOR ? $nominal : -$nominal;
+        if (! $this->ubahSaldo($wishlistModel, (int) $wishlistId, $delta, $tipe === SavingsModel::TIPE_SETOR)) {
+            $db->transRollback();
+            $terbaru = $wishlistModel->find((int) $wishlistId);
+
+            return $tipe === SavingsModel::TIPE_SETOR
+                ? $this->melebihiSisa(max(0, (int) $terbaru['harga_target'] - (int) $terbaru['dana_terkumpul']))
+                : $this->saldoTidakCukup((int) $terbaru['dana_terkumpul']);
+        }
 
         $savingId = $this->model->insert([
             'wishlist_id'  => (int) $wishlistId,
@@ -101,13 +121,14 @@ class SavingsController extends BaseApiController
             'sumber_input' => ($data['sumber_input'] ?? '') !== '' ? $data['sumber_input'] : 'manual',
             'tanggal'      => $tanggal,
         ]);
-        $this->simpanSaldo($wishlistModel, $wishlist, $danaBaru);
-
-        $db->transComplete();
+        $this->perbaruiTurunan($wishlistModel, (int) $wishlistId);
 
         if ($savingId === false || $db->transStatus() === false) {
+            $db->transRollback();
+
             return $this->error('Gagal mencatat transaksi.', 500);
         }
+        $db->transCommit();
 
         $updated      = WishlistModel::format($wishlistModel->find((int) $wishlistId));
         $baruTercapai = $wishlist['status'] !== WishlistModel::STATUS_TERCAPAI
@@ -139,24 +160,27 @@ class SavingsController extends BaseApiController
             return $this->error('Transaksi tidak ditemukan.', 404);
         }
 
-        $terkumpul = (int) $wishlist['dana_terkumpul'];
-        $danaBaru  = $saving['tipe'] === SavingsModel::TIPE_SETOR
-            ? $terkumpul - (int) $saving['nominal']
-            : $terkumpul + (int) $saving['nominal'];
+        // Membatalkan setoran = mengurangi saldo; membatalkan penarikan = menambah saldo.
+        $delta = $saving['tipe'] === SavingsModel::TIPE_SETOR ? -(int) $saving['nominal'] : (int) $saving['nominal'];
 
-        if ($danaBaru < 0) {
+        $db = db_connect();
+        $db->transBegin();
+
+        if (! $this->ubahSaldo($wishlistModel, (int) $wishlistId, $delta, false)) {
+            $db->transRollback();
+
             return $this->error('Setoran ini tidak bisa dibatalkan karena dananya sudah ditarik.', 422);
         }
 
-        $db = db_connect();
-        $db->transStart();
         $this->model->delete((int) $savingId);
-        $this->simpanSaldo($wishlistModel, $wishlist, $danaBaru);
-        $db->transComplete();
+        $this->perbaruiTurunan($wishlistModel, (int) $wishlistId);
 
         if ($db->transStatus() === false) {
+            $db->transRollback();
+
             return $this->error('Gagal membatalkan transaksi.', 500);
         }
+        $db->transCommit();
 
         return $this->success([
             'saving'   => SavingsModel::format($saving),
@@ -165,21 +189,69 @@ class SavingsController extends BaseApiController
     }
 
     /**
-     * Memperbarui dana terkumpul, status (otomatis "tercapai" saat 100%) dan rekomendasi setoran.
+     * Mengubah dana terkumpul sebesar $delta dalam satu UPDATE atomik.
+     * Gagal (mengembalikan false) bila saldo akan negatif, atau bila $batasiTarget
+     * aktif dan saldo akan melebihi harga target.
      */
-    private function simpanSaldo(WishlistModel $wishlistModel, array $wishlist, int $danaBaru): void
+    private function ubahSaldo(WishlistModel $wishlistModel, int $id, int $delta, bool $batasiTarget): bool
     {
-        $data = WishlistModel::lengkapiFieldTurunan([
+        // Kolom saldo bertipe BIGINT UNSIGNED di MySQL: ekspresi tidak boleh menghasilkan
+        // nilai negatif sementara, jadi pengurangan dijaga dengan `dana_terkumpul >= n`.
+        $n       = abs($delta);
+        $builder = $wishlistModel->builder()->where('id', $id);
+
+        if ($delta < 0) {
+            $builder->set('dana_terkumpul', 'dana_terkumpul - ' . $n, false)
+                ->where('dana_terkumpul >=', $n);
+        } else {
+            $builder->set('dana_terkumpul', 'dana_terkumpul + ' . $n, false);
+
+            if ($batasiTarget) {
+                $builder->where('dana_terkumpul + ' . $n . ' <= harga_target', null, false);
+            }
+        }
+
+        $builder->update();
+
+        return $builder->db()->affectedRows() > 0;
+    }
+
+    /**
+     * Menghitung ulang status (otomatis "tercapai" saat 100%) dan rekomendasi setoran
+     * dari saldo terbaru di database.
+     */
+    private function perbaruiTurunan(WishlistModel $wishlistModel, int $id): void
+    {
+        $wishlist = $wishlistModel->find($id);
+        $data     = WishlistModel::lengkapiFieldTurunan([
             'harga_target'   => $wishlist['harga_target'],
-            'dana_terkumpul' => $danaBaru,
+            'dana_terkumpul' => $wishlist['dana_terkumpul'],
             'tanggal_target' => $wishlist['tanggal_target'],
         ]);
 
-        $wishlistModel->update((int) $wishlist['id'], [
-            'dana_terkumpul'      => $danaBaru,
+        $wishlistModel->update($id, [
             'status'              => $data['status'],
             'rekomendasi_harian'  => $data['rekomendasi_harian'],
             'rekomendasi_bulanan' => $data['rekomendasi_bulanan'],
         ]);
+    }
+
+    private function saldoTidakCukup(int $terkumpul): ResponseInterface
+    {
+        return $this->error('Saldo tidak mencukupi.', 422, [
+            'nominal' => 'Nominal penarikan melebihi dana terkumpul (' . self::rupiah($terkumpul) . ').',
+        ]);
+    }
+
+    private function melebihiSisa(int $sisa): ResponseInterface
+    {
+        return $this->error('Setoran melebihi sisa target.', 422, [
+            'nominal' => 'Nominal setoran melebihi sisa target (' . self::rupiah($sisa) . ').',
+        ]);
+    }
+
+    private static function rupiah(int $nilai): string
+    {
+        return 'Rp ' . number_format($nilai, 0, ',', '.');
     }
 }

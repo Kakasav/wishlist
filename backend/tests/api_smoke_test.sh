@@ -57,14 +57,24 @@ cek 'Detail wishlist -> 200' 200 "$BASE/wishlists/$ID"
 cek 'Detail tidak ada -> 404' 404 "$BASE/wishlists/999999"
 cek 'Ubah harga (PUT) -> 200' 200 -X PUT "$BASE/wishlists/$ID" -H "$J" -d '{"harga_target":800000}'
 cek 'Ubah tanpa field -> 400' 400 -X PUT "$BASE/wishlists/$ID" -H "$J" -d '{}'
+cek 'Ubah foto lewat JSON -> 400' 400 -X PUT "$BASE/wishlists/$ID" -H "$J" -d '{"foto":"uploads/wishlists/milik-orang-lain.png"}'
+cek 'Tambah dengan foto di body (diabaikan) -> 201' 201 -X POST "$BASE/wishlists" -H "$J" -d "{\"nama_barang\":\"Foto Uji\",\"harga_target\":5000,\"tanggal_target\":\"$TGL\",\"foto\":\"uploads/wishlists/milik-orang-lain.png\"}"
+FOTO=$(echo "$BODY" | json "['data']['foto']"); ID3=$(echo "$BODY" | json "['data']['id']")
+[ "$FOTO" = "None" ] && { PASS=$((PASS+1)); echo "  [LULUS] Field foto dari JSON tidak disimpan"; } || { FAIL=$((FAIL+1)); echo "  [GAGAL] foto seharusnya null, dapat: $FOTO"; }
+cek 'Hapus foto (foto: null) -> 200' 200 -X PUT "$BASE/wishlists/$ID3" -H "$J" -d '{"foto":null}'
+cek 'Hapus wishlist foto uji -> 200' 200 -X DELETE "$BASE/wishlists/$ID3"
 
 echo "== Setoran & Tarik Dana =="
 cek 'Tarik melebihi saldo -> 422' 422 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d '{"tipe":"tarik","nominal":1}'
 cek 'Setor nominal tidak valid -> 400' 400 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d '{"nominal":-10}'
+BESOK2=$(python3 -c "import datetime;print(datetime.date.today()+datetime.timedelta(days=3))")
+cek 'Setor bertanggal masa depan -> 400' 400 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d "{\"nominal\":1000,\"tanggal\":\"$BESOK2\"}"
+cek 'Setor melebihi sisa target -> 422' 422 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d '{"nominal":800001}'
 cek 'Setor 500.000 -> 201' 201 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d '{"nominal":500000,"catatan":"uji"}'
 cek 'Setor 300.000 dari scan struk -> 201 (tercapai)' 201 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d '{"nominal":300000,"sumber_input":"ml_scan"}'
 STATUS=$(echo "$BODY" | json "['data']['wishlist']['status']")
 [ "$STATUS" = "tercapai" ] && { PASS=$((PASS+1)); echo "  [LULUS] Status otomatis berubah menjadi tercapai"; } || { FAIL=$((FAIL+1)); echo "  [GAGAL] Status seharusnya tercapai, dapat: $STATUS"; }
+cek 'Setor ke wishlist tercapai -> 422' 422 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d '{"nominal":1}'
 cek 'Tarik dana 100.000 -> 201' 201 -X POST "$BASE/wishlists/$ID/savings" -H "$J" -d '{"tipe":"tarik","nominal":100000}'
 SID=$(echo "$BODY" | json "['data']['saving']['id']")
 cek 'Riwayat setoran -> 200' 200 "$BASE/wishlists/$ID/savings"

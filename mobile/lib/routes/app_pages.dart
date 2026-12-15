@@ -5,8 +5,9 @@ import '../controllers/wishlist_controller.dart';
 import '../views/home_page.dart';
 import '../views/login_page.dart';
 import '../views/notes_page.dart';
-import '../views/reminders_page.dart';
+import '../views/reminder_tools_page.dart';
 import '../views/register_page.dart';
+import '../views/scan_confirm_page.dart';
 import '../views/scan_page.dart';
 import '../views/wishlist_detail_page.dart';
 import '../views/wishlist_form_page.dart';
@@ -48,6 +49,11 @@ class AppPages {
       name: AppRoutes.scan,
       page: () => const ScanPage(),
     ),
+    // Konfirmasi & koreksi hasil scan sebelum dikirim ke REST API.
+    GetPage(
+      name: AppRoutes.scanConfirm,
+      page: () => const ScanConfirmPage(),
+    ),
 
     // Catatan Lokal SQLite.
     GetPage(
@@ -55,10 +61,10 @@ class AppPages {
       page: () => const NotesPage(),
     ),
 
-    // Pengingat Menabung.
+    // Pengingat, Timer, Simulasi Proyeksi (Isolate) & WorkManager.
     GetPage(
       name: AppRoutes.reminders,
-      page: () => const RemindersPage(),
+      page: () => const ReminderToolsPage(),
     ),
   ];
 }
