@@ -55,4 +55,22 @@ Events::on('pre_system', static function (): void {
             });
         }
     }
+
+    
+/*
+ * --------------------------------------------------------------------
+ * CORS untuk semua respons /api/, termasuk respons error (404/500)
+ * yang tidak melewati filter "after". Tanpa ini Flutter Web hanya
+ * menampilkan "Tidak dapat terhubung ke server" saat backend error.
+ * --------------------------------------------------------------------
+ */
+Events::on('pre_system', static function (): void {
+    if (is_cli() || ! str_contains($_SERVER['REQUEST_URI'] ?? '', '/api/')) {
+        return;
+    }
+
+    header('Access-Control-Allow-Origin: *');
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS, PUT, PATCH, DELETE');
+    header('Access-Control-Allow-Headers: Origin, X-Requested-With, Content-Type, Accept, Authorization');
+});
 });

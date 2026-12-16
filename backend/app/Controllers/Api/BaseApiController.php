@@ -37,7 +37,7 @@ abstract class BaseApiController extends ResourceController
 
     protected function validationError(array $errors): ResponseInterface
     {
-        return $this->error('Validasi gagal', 400, $errors);
+        return $this->error('Data yang Anda masukkan belum sesuai.', 400, $errors);
     }
 
     /**
@@ -71,7 +71,7 @@ abstract class BaseApiController extends ResourceController
 
     protected function invalidJson(): ResponseInterface
     {
-        return $this->error('Format JSON pada body request tidak valid.', 400);
+        return $this->error('Data yang dikirim tidak lengkap atau rusak. Silakan coba lagi.', 400);
     }
 
     protected function userId(): int

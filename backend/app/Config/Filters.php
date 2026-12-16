@@ -36,6 +36,8 @@ class Filters extends BaseFilters
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
         'apiauth'       => ApiAuth::class,
+        'throttle'      => \App\Filters\Throttle::class,
+
     ];
 
     /**

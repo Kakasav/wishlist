@@ -35,7 +35,8 @@ class CreateWishlistsTable extends Migration
         $this->forge->addKey('id', true);
         $this->forge->addKey(['user_id', 'status']);
         $this->forge->addForeignKey('user_id', 'users', 'id', 'CASCADE', 'CASCADE');
-        $this->forge->createTable('wishlists');
+        // true = IF NOT EXISTS: aman bila tabel sudah dibuat lewat impor database/tabungan_wishlist.sql.
+        $this->forge->createTable('wishlists', true);
     }
 
     public function down()

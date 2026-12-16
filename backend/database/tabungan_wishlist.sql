@@ -5,6 +5,8 @@
 --             app/Database/Migrations. Cara yang dianjurkan adalah
 --             `php spark migrate` + `php spark db:seed DemoSeeder`;
 --             file ini disediakan untuk impor manual lewat phpMyAdmin.
+--             Setelah impor, tetap jalankan `php spark migrate` agar
+--             migrasi tercatat (tabel yang sudah ada otomatis dilewati).
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS `tabungan_wishlist`
@@ -19,12 +21,14 @@ CREATE TABLE `users` (
   `name`       VARCHAR(100)     NOT NULL,
   `email`      VARCHAR(150)     NOT NULL,
   `password`   VARCHAR(255)     NOT NULL COMMENT 'password_hash() bcrypt',
+  `foto`       VARCHAR(255)     NULL     COMMENT 'path relatif, mis. uploads/users/xxx.jpg',
   `api_token`  VARCHAR(64)      NULL     COMMENT 'SHA-256 dari token Bearer',
+  `token_expires_at` DATETIME   NULL     COMMENT 'token login berlaku 30 hari',
   `created_at` DATETIME         NULL,
   `updated_at` DATETIME         NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_email` (`email`),
-  KEY `users_api_token` (`api_token`)
+  UNIQUE KEY `users_api_token_unique` (`api_token`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------
@@ -67,6 +71,7 @@ CREATE TABLE `savings_history` (
   `updated_at`   DATETIME            NULL,
   PRIMARY KEY (`id`),
   KEY `savings_history_wishlist_id` (`wishlist_id`),
+  KEY `savings_wishlist_tanggal` (`wishlist_id`, `tanggal`),
   CONSTRAINT `savings_history_wishlist_id_foreign` FOREIGN KEY (`wishlist_id`)
     REFERENCES `wishlists` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

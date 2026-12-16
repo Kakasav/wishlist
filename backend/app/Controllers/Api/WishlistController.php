@@ -31,8 +31,16 @@ class WishlistController extends BaseApiController
 
     public function index(): ResponseInterface
     {
-        $status = (string) $this->request->getGet('status');
-        $q      = trim((string) $this->request->getGet('q'));
+        $status = $this->request->getGet('status');
+        $q      = $this->request->getGet('q');
+
+        // Parameter berupa array (mis. ?status[]=x) ditolak, bukan memicu error 500.
+        if (($status !== null && ! is_string($status)) || ($q !== null && ! is_string($q))) {
+            return $this->validationError(['q' => 'Parameter pencarian tidak valid.']);
+        }
+
+        $status = (string) $status;
+        $q      = mb_substr(trim((string) $q), 0, 100);
 
         $builder = $this->model->where('user_id', $this->userId());
 
@@ -134,6 +142,14 @@ class WishlistController extends BaseApiController
             return $this->validationError($this->validator->getErrors());
         }
 
+        // Harga target tidak boleh lebih kecil dari dana yang sudah terkumpul.
+        if (isset($data['harga_target']) && (int) $data['harga_target'] < (int) $wishlist['dana_terkumpul']) {
+            return $this->validationError([
+                'harga_target' => 'Harga target tidak boleh lebih kecil dari dana terkumpul ('
+                    . self::rupiah((int) $wishlist['dana_terkumpul']) . ').',
+            ]);
+        }
+
         foreach (['kategori', 'catatan'] as $nullable) {
             if (array_key_exists($nullable, $data) && $data[$nullable] === '') {
                 $data[$nullable] = null;
@@ -195,10 +211,22 @@ class WishlistController extends BaseApiController
             return $this->error('Wishlist tidak ditemukan.', 404);
         }
 
+        // File yang melewati batas upload_max_filesize di php.ini ditolak PHP sebelum validasi.
+        $kiriman = $this->request->getFile('foto');
+        if ($kiriman !== null && in_array($kiriman->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            return $this->validationError(['foto' => 'Ukuran foto maksimal 3 MB.']);
+        }
+
         $rules = [
             'foto' => [
-                'label' => 'Foto',
-                'rules' => 'uploaded[foto]|is_image[foto]|mime_in[foto,image/jpg,image/jpeg,image/png,image/webp]|max_size[foto,4096]',
+                'label'  => 'Foto',
+                'rules'  => 'uploaded[foto]|is_image[foto]|mime_in[foto,image/jpg,image/jpeg,image/png,image/webp]|max_size[foto,3072]',
+                'errors' => [
+                    'uploaded' => 'Pilih foto terlebih dahulu.',
+                    'is_image' => 'File harus berupa gambar.',
+                    'mime_in'  => 'Format foto harus JPG, PNG, atau WEBP.',
+                    'max_size' => 'Ukuran foto maksimal 3 MB.',
+                ],
             ],
         ];
 
@@ -216,8 +244,13 @@ class WishlistController extends BaseApiController
         $name = $file->getRandomName();
         $file->move($dir, $name);
 
+        // Database diperbarui dulu, baru foto lama dihapus.
+        if (! $this->model->update((int) $id, ['foto' => 'uploads/wishlists/' . $name])) {
+            @unlink($dir . '/' . $name);
+
+            return $this->error('Gagal menyimpan foto barang.', 500);
+        }
         $this->hapusFileFoto($wishlist['foto']);
-        $this->model->update((int) $id, ['foto' => 'uploads/wishlists/' . $name]);
 
         return $this->success(WishlistModel::format($this->model->find($id)), 'Foto berhasil diunggah');
     }
@@ -226,7 +259,7 @@ class WishlistController extends BaseApiController
     {
         $req = $isUpdate ? 'if_exist|required' : 'required';
 
-        $tanggal = $req . '|valid_date[Y-m-d]';
+        $tanggal = $req . '|string|valid_date[Y-m-d]';
         if (! $isUpdate || $cekTanggal) {
             $tanggal .= '|tanggal_tidak_lampau';
         }
@@ -256,9 +289,14 @@ class WishlistController extends BaseApiController
             ],
             'sumber_input' => [
                 'label' => 'Sumber input',
-                'rules' => 'permit_empty|in_list[' . implode(',', WishlistModel::SUMBER_INPUT) . ']',
+                'rules' => 'permit_empty|string|in_list[' . implode(',', WishlistModel::SUMBER_INPUT) . ']',
             ],
         ];
+    }
+
+    private static function rupiah(int $nilai): string
+    {
+        return 'Rp ' . number_format($nilai, 0, ',', '.');
     }
 
     private function hapusFileFoto(?string $foto): void

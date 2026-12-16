@@ -28,7 +28,8 @@ class CreateSavingsHistoryTable extends Migration
         $this->forge->addKey('id', true);
         $this->forge->addKey('wishlist_id');
         $this->forge->addForeignKey('wishlist_id', 'wishlists', 'id', 'CASCADE', 'CASCADE');
-        $this->forge->createTable('savings_history');
+        // true = IF NOT EXISTS: aman bila tabel sudah dibuat lewat impor database/tabungan_wishlist.sql.
+        $this->forge->createTable('savings_history', true);
     }
 
     public function down()

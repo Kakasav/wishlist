@@ -30,9 +30,8 @@ class WishlistRules
     }
 
     /**
-     * Tanggal transaksi tidak boleh berada di masa depan.
-     * Diberi toleransi 1 hari agar perbedaan zona waktu (WIB/WITA/WIT) atau jam
-     * ponsel yang sedikit maju tidak membuat setoran hari ini ditolak.
+     * Tanggal transaksi tidak boleh melewati hari ini (setoran tidak bisa dicatat
+     * untuk tanggal besok atau seterusnya).
      */
     public function tanggal_tidak_akan_datang($value, ?string &$error = null): bool
     {
@@ -44,8 +43,9 @@ class WishlistRules
             return false;
         }
 
-        if ($waktu > strtotime('+1 day')) {
-            $error = 'Tanggal transaksi tidak boleh di masa depan.';
+        // Paling lambat akhir hari ini (23.59.59 waktu server).
+        if ($waktu > strtotime('tomorrow') - 1) {
+            $error = 'Tanggal transaksi tidak boleh melebihi hari ini.';
 
             return false;
         }

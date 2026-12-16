@@ -9,9 +9,9 @@ use CodeIgniter\HTTP\ResponseInterface;
 /**
  * Endpoint Setoran / Penarikan Dana per wishlist.
  *
- *  GET    /api/wishlists/{id}/savings             riwayat setoran
- *  POST   /api/wishlists/{id}/savings             catat setoran / tarik dana
- *  DELETE /api/wishlists/{id}/savings/{savingId}  batalkan (hapus) satu transaksi
+ * GET    /api/wishlists/{id}/savings             riwayat setoran
+ * POST   /api/wishlists/{id}/savings             catat setoran / tarik dana
+ * DELETE /api/wishlists/{id}/savings/{savingId}  batalkan (hapus) satu transaksi
  */
 class SavingsController extends BaseApiController
 {
@@ -48,7 +48,7 @@ class SavingsController extends BaseApiController
         $rules = [
             'tipe' => [
                 'label'  => 'Tipe transaksi',
-                'rules'  => 'permit_empty|in_list[setor,tarik]',
+                'rules'  => 'permit_empty|string|in_list[setor,tarik]',
                 'errors' => ['in_list' => 'Tipe transaksi harus "setor" atau "tarik".'],
             ],
             'nominal' => [
@@ -62,11 +62,11 @@ class SavingsController extends BaseApiController
             ],
             'sumber_input' => [
                 'label' => 'Sumber input',
-                'rules' => 'permit_empty|in_list[manual,ml_scan]',
+                'rules' => 'permit_empty|string|in_list[manual,ml_scan]',
             ],
             'tanggal' => [
                 'label'  => 'Tanggal',
-                'rules'  => 'permit_empty|valid_date|tanggal_tidak_akan_datang',
+                'rules'  => 'permit_empty|string|valid_date|tanggal_tidak_akan_datang',
                 'errors' => ['valid_date' => 'Tanggal harus berformat YYYY-MM-DD atau YYYY-MM-DD HH:MM:SS.'],
             ],
         ];

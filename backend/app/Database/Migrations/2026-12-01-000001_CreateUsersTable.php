@@ -25,7 +25,8 @@ class CreateUsersTable extends Migration
         $this->forge->addKey('id', true);
         $this->forge->addUniqueKey('email');
         $this->forge->addKey('api_token');
-        $this->forge->createTable('users');
+        // true = IF NOT EXISTS: aman bila tabel sudah dibuat lewat impor database/tabungan_wishlist.sql.
+        $this->forge->createTable('users', true);
     }
 
     public function down()
